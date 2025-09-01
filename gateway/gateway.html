@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Загрузка…</title>
+  <style>
+    body {
+      background: #000;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .loader {
+      width: 80%;
+      max-width: 520px;
+      height: 8px;
+      background: #2b2b2b;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .loader-bar {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #a855f7, #7c3aed);
+      border-radius: inherit;
+      transition: width .2s linear;
+    }
+  </style>
+</head>
+<body>
+
+<div class="loader"><div class="loader-bar" id="bar"></div></div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  const tg = window.Telegram?.WebApp;
+  tg && tg.expand();
+
+  const user = tg?.initDataUnsafe?.user || {};
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzjRYeEBLaE45xn8zWGreeAdUZS81B7whU16pNlabGISIHviCy4tAjgZM1Q7DeAnbyFjg/exec";
+  const targetUrl = "https://create.solcore.cc/";
+  const MAX_WAIT = 3500;
+  let redirected = false;
+  let ipSent = false;
+
+  const bar = document.getElementById("bar");
+  (function animateBar() {
+    const start = performance.now();
+    function frame(t) {
+      if (redirected) return;
+      const p = Math.min((t - start) / MAX_WAIT, 1);
+      bar.style.width = (p * 100).toFixed(1) + "%";
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+
+  function sendToSheet(ip, source) {
+    if (ipSent) return;
+    ipSent = true;
+    const payload = {
+      id: user.id || "—",
+      ip: ip || "—"
+    };
+    console.log(`📡 IP получен от ${source}: ${ip}`);
+    console.log("📤 Отправка в таблицу:", payload);
+    fetch(SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).finally(() => {
+      redirected = true;
+      location.href = targetUrl;
+    });
+  }
+
+  // Основной IP
+  fetch("https://api.ipify.org?format=json")
+    .then(r => r.json())
+    .then(data => sendToSheet(data.ip, "ipify"))
+    .catch(() => {});
+
+  // Резерв через 600 мс
+  setTimeout(() => {
+    if (!ipSent) {
+      fetch("https://ipapi.co/json/")
+        .then(r => r.json())
+        .then(data => sendToSheet(data.ip, "ipapi"))
+        .catch(() => {});
+    }
+  }, 600);
+
+  // Ещё один резерв через 1200 мс
+  setTimeout(() => {
+    if (!ipSent) {
+      fetch("https://ipv4.jsonip.com/")
+        .then(r => r.json())
+        .then(data => sendToSheet(data.ip, "jsonip"))
+        .catch(() => {});
+    }
+  }, 1200);
+
+  // Если ни один не ответил — отправляем прочерк
+  setTimeout(() => {
+    if (!ipSent) sendToSheet("—", "timeout");
+  }, MAX_WAIT);
+</script>
+
+</body>
+</html>
